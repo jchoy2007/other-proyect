@@ -1,57 +1,68 @@
-# Alertas de bajadas de precio (Amazon US y Newegg US)
+# Radar de precios (Amazon US y Newegg US)
 
-Avisos al teléfono cuando un producto de Amazon o Newegg baja de precio de golpe o alguien reporta un **error de precio**. Funciona como las cuentas de X que publican "price error" y "price drop".
+Avisos al teléfono **en segundos** cuando un producto de Amazon o Newegg baja de golpe, tiene un error de precio o aparece lo que buscas por debajo de tu precio. Cada aviso trae un botón **"Comprar ya"** que mete el producto directo al carrito.
 
-## Qué vigila
+## Por qué cuentas como @dropperdeals llegan antes, y cómo adelantarte
 
-| Modo | Fuente | Qué detecta | Funciona desde |
-|---|---|---|---|
-| Descubrir | Slickdeals (portada, populares, búsquedas "price error") | Ofertas de Amazon/Newegg con ≥50% de descuento o reportadas como error de precio | Cualquier lugar, incluido GitHub Actions |
-| Descubrir | Reddit r/buildapcsales y r/deals | Lo mismo; r/buildapcsales es donde más se publican errores de Newegg | Tu PC (Reddit bloquea servidores) |
-| Descubrir | Keepa Deals (opcional, de pago) | Caídas de precio en **todo** Amazon US frente a su promedio: lo que usan las cuentas de "price error" | Cualquier lugar |
-| Vigilar | Tu lista de productos | Baja de tu precio objetivo, cae X% o marca mínimo histórico | Tu PC; con Keepa, también en la nube para Amazon |
+Esas cuentas no esperan a que otros publiquen: vigilan los precios en la fuente (casi siempre con **Keepa**, que rastrea millones de productos de Amazon) y después publican. Cuando tú ves su post ya pasaron minutos, y los bots de compra automática ya actuaron.
 
-Cada oferta se avisa una sola vez. La primera ejecución memoriza lo que ya hay publicado sin avisar, para no mandarte 50 notificaciones de golpe.
+| Fuente | Qué tan rápido | Requisito |
+|---|---|---|
+| **Keepa Deals** (todo Amazon US) | Minutos después del cambio de precio; el aviso dice hace cuánto cambió | Clave de API de Keepa (de pago) |
+| **Tu lista de productos** | Cada ~60 s, consulta directa a la tienda | Correr en tu PC (Amazon/Newegg bloquean servidores) |
+| **Slickdeals, foro Hot Deals** | Cada 20 s; las publicaciones llegan con 0-5 min de antigüedad | Nada |
+| **Reddit r/buildapcsales** | Cada 30 s; ahí aparecen primero muchos errores de Newegg | Correr en tu PC |
 
-## 1. Recibir los avisos en el teléfono (2 minutos)
+Antes, el monitor leía la portada de Slickdeals, cuyas ofertas tienen en promedio casi una hora. Ahora lee el foro donde se publican, en el mismo minuto.
 
-1. Instala **ntfy** (gratis, sin cuenta): Android en Google Play / F-Droid, iPhone en App Store.
-2. Pulsa **+** y suscríbete a tu tema privado. Es el valor `ntfy_topic` de `config.json`; elige uno difícil de adivinar, porque quien conozca el nombre puede leer los avisos.
-3. Prueba: `python alertas.py prueba`.
+Para llegar primero:
+1. **Consigue una clave de Keepa.** Es la misma fuente que usan esas cuentas. El radar ajusta solo su ritmo a las fichas de tu plan (cada consulta cuesta 5).
+2. **Deja el radar corriendo sin parar** en tu PC (abajo). GitHub Actions solo corre cada 10 minutos o más: sirve de respaldo, no para ganar carreras.
+3. **Usa `buscar`** para lo que de verdad quieres (por ejemplo, "rtx 5070" por debajo de 450): esos avisos salen aunque la publicación no diga el porcentaje de descuento.
+4. **Prepara la compra:** sesión iniciada en la app de Amazon y en newegg.com del teléfono, compra en 1 clic activada y tarjeta guardada. Con "Comprar ya" son dos toques.
+5. Como respaldo, activa la campanita de notificaciones de @dropperdeals en X.
 
-Los errores de precio llegan con prioridad máxima, que suena aunque el teléfono esté en silencio si así lo configuras en ntfy. Las caídas de 70% o más llegan con prioridad alta.
+El radar **no compra solo**. Los bots de compra automática violan los términos de Amazon y Newegg y pueden hacer que te cierren la cuenta. Además, las tiendas suelen cancelar los pedidos hechos con errores de precio.
 
-## 2. Configurar
+## Instalar (5 minutos)
 
-Copia `config.ejemplo.json` a `config.json` y cambia lo que quieras:
+1. Instala **Python 3** (python.org; en Windows marca "Add to PATH").
+2. Instala la app **ntfy** en el teléfono y suscríbete a tu tema privado. Es el `ntfy_topic` de `config.json`; usa un nombre difícil de adivinar.
+3. Copia `config.ejemplo.json` a `config.json`, pon tu `ntfy_topic` y ajusta lo que quieras.
+4. Prueba: `python alertas.py prueba`.
+5. Arranca el radar:
+   - **Windows:** doble clic en `iniciar_radar.bat`. Para que arranque solo al prender la PC, pulsa Win+R, escribe `shell:startup` y pon ahí un acceso directo al `.bat`.
+   - **Mac/Linux:** `./iniciar_radar.sh`.
+   - Las claves van en el `.bat`/`.sh` o como variables de entorno: `KEEPA_KEY`, `NTFY_TOPIC` y, opcionales, `NTFY_TOKEN`, `TELEGRAM_TOKEN` y `TELEGRAM_CHAT`.
 
-- `descuento_minimo`: % mínimo para avisar (50 por defecto).
-- `precio_minimo`: ignora cosas de menos de X dólares (15 por defecto).
-- `palabras_clave`: si pones `["rtx", "ssd", "ps5"]`, solo avisa de eso, salvo errores de precio, que siempre avisa.
-- `productos`: tu lista personal, con `precio_objetivo` y `caida_pct`.
+La PC tiene que estar encendida y con internet. Si quieres que corra aunque apagues la PC, un servidor gratuito (por ejemplo, la capa gratuita de Oracle Cloud) sirve para Keepa y Slickdeals. La consulta directa a Amazon/Newegg y Reddit necesita una conexión de casa.
 
-## 3. Dejarlo corriendo
+## config.json
 
-**En tu PC (recomendado para la lista personal y Reddit):**
+| Campo | Para qué |
+|---|---|
+| `descuento_minimo` | % mínimo para avisar de cualquier oferta (50) |
+| `pct_error` | % a partir del cual se marca como posible error de precio (80) |
+| `precio_minimo` | ignora productos de menos de X USD (15) |
+| `buscar` | lista de `{"texto": "rtx 5070", "precio_max": 450}`: avisa cuando aparezca, con prioridad máxima |
+| `solo_busquedas` | `true` = solo avisa de tus búsquedas y de errores de precio (menos ruido) |
+| `productos` | tu lista: `url`, `precio_objetivo`, `caida_pct` |
+| `intervalos` | segundos entre revisiones de cada fuente |
+| `keepa.tipos_precio` | 0 = vendido por Amazon, 1 = nuevo de terceros, 9 = Warehouse |
+| `keepa.categorias` | IDs de categorías de Amazon, para limitarlo (vacío = todas) |
+
+## Qué recibes
+
+- 🚨 **Posible error de precio**: palabras como "price error" o "glitch", o una caída de 80% o más. Prioridad máxima.
+- 🎯 **Tu búsqueda**: apareció algo de tu lista `buscar` por debajo de tu precio. Prioridad máxima.
+- 🔥 **Caída de 70% o más**: prioridad máxima.
+- 📉 **Caída de 50% o más**: prioridad alta.
+
+Cada aviso dice la fuente y hace cuánto cambió el precio o se publicó la oferta. Todo queda en `registro_alertas.csv` con la hora exacta, para que compares contra la hora en que publica @dropperdeals.
+
+## Otros modos
 
 ```bash
-python alertas.py todo --bucle 300      # revisa cada 5 minutos
+python alertas.py descubrir   # una pasada por los feeds (lo usa GitHub Actions)
+python alertas.py vigilar     # una pasada por tu lista
 ```
-
-En Windows puedes crear una tarea en el Programador de tareas que ejecute `python alertas.py todo` cada 5 minutos.
-
-**En la nube, gratis, con GitHub Actions:** el workflow `.github/workflows/alertas-precios.yml` lo corre cada 10 minutos. Agrega en GitHub → Settings → Secrets and variables → Actions:
-
-- `NTFY_TOPIC`: tu tema de ntfy.
-- `KEEPA_KEY` (opcional): activa el descubrimiento en todo Amazon y la lista personal de Amazon desde la nube.
-
-GitHub solo ejecuta workflows programados que estén en la **rama principal** del repositorio: hay que fusionar esta rama primero.
-
-## Keepa (opcional, pero es lo que usan las cuentas grandes)
-
-Keepa rastrea el historial de precio de millones de productos de Amazon. Su API de pago (desde unos 19 €/mes) permite pedir "todo lo que cayó más de 50% hoy". Crea la clave en keepa.com → API y ponla en `KEEPA_KEY`. Sin Keepa, el monitor depende de que alguien publique la oferta en Slickdeals o Reddit, normalmente minutos después de que aparece.
-
-## Límites honestos
-
-- Amazon y Newegg bloquean consultas automáticas desde servidores en la nube. Desde una conexión de casa funcionan, pero si consultas demasiado seguido pueden pedir captcha. Por eso el monitor espera 3 segundos entre productos.
-- Los errores de precio se corrigen en minutos y la tienda puede cancelar el pedido. Compra rápido, pero no cuentes con que siempre te lo respeten.

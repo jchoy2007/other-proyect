@@ -5,10 +5,29 @@
   "descuento_minimo": 50,
   "pct_error": 80,
   "precio_minimo": 15,
-  "palabras_clave": [],
-  "excluir": ["kindle edition", "ebook", "audiobook", "subscription"],
+  "solo_busquedas": false,
+  "boton_comprar": true,
+  "buscar": [
+    {"texto": "rtx 5070", "precio_max": 450},
+    {"texto": "ps5", "precio_max": 350},
+    {"texto": "ssd 4tb", "precio_max": 180}
+  ],
+  "excluir": ["kindle edition", "ebook", "audiobook", "subscription", "gift card"],
   "subreddits": ["buildapcsales", "deals"],
-  "silenciar_primera_pasada": true,
+  "intervalos": {
+    "keepa": 60,
+    "slickdeals_rapido": 20,
+    "slickdeals_busquedas": 120,
+    "reddit": 30,
+    "productos": 60
+  },
+  "keepa": {
+    "tipos_precio": [0, 1],
+    "rango": 0,
+    "precio_maximo": 3000,
+    "con_resenas": false,
+    "categorias": []
+  },
   "pausa_entre_productos": 3,
   "productos": [
     {"url": "https://www.amazon.com/dp/B0CL5KNB9M", "precio_objetivo": 380, "caida_pct": 10},
