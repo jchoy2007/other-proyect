@@ -121,15 +121,28 @@
     "solo_intereses": false,
     "max_por_dia": 10,
     "edad_maxima_minutos": 60,
-    "enlace": "ninguno",
+    "enlace": "producto",
     "tag_amazon": "",
     "plantilla_newegg": "",
-    "texto_sin_enlace": "Búscalo en la tienda por el nombre 👆",
-    "mostrar_costo_panama": true,
+    "texto_extra": "📲 Más ofertas al instante en nuestro Telegram (link en la bio)",
+    "texto_telegram": "🔗 El enlace está en nuestro Telegram (link en la bio)",
     "hashtags": [
-      "#Ofertas",
-      "#Panamá"
+      "#Ofertas"
     ],
+    "hashtag_tienda": true,
     "etiqueta_publicidad": "#ad"
+  },
+  "telegram_canal": {
+    "activo": false,
+    "veredictos": [
+      "VALE LA PENA",
+      "APUESTA"
+    ],
+    "solo_intereses": false,
+    "max_por_dia": 60,
+    "edad_maxima_minutos": 60,
+    "tag_amazon": "",
+    "plantilla_newegg": "",
+    "aviso_afiliado": "Enlace de afiliado: si compras, podemos recibir una comisión sin costo extra para ti."
   }
 }

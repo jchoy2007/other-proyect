@@ -80,47 +80,57 @@ def _largo_x(texto: str) -> int:
     return len(re.sub(r"https?://\S+", "x" * 23, texto))
 
 
-def enlace_para_x(o: dict, cx: dict) -> str | None:
-    modo = cx.get("enlace", "ninguno")
+def enlace_publico(o: dict, conf: dict) -> tuple[str | None, bool]:
+    """(enlace al producto, ¿es de afiliado?). Con tag_amazon / plantilla_newegg configurados, el enlace es de afiliado."""
     url = o.get("url_producto") or o.get("url")
-    if modo == "ninguno" or not url:
-        return None
+    if not url:
+        return None, False
     m = re.search(r"/dp/([A-Z0-9]{10})", url)
     if o.get("tienda") == "amazon" and m:
         base = f"https://www.amazon.com/dp/{m.group(1)}"
-        return f"{base}?tag={cx['tag_amazon']}" if modo == "afiliado" and cx.get("tag_amazon") else base
-    if o.get("tienda") == "newegg" and modo == "afiliado" and cx.get("plantilla_newegg"):
-        return cx["plantilla_newegg"].replace("{url}", urllib.parse.quote(url, safe=""))
-    return url
+        return (f"{base}?tag={conf['tag_amazon']}", True) if conf.get("tag_amazon") else (base, False)
+    if o.get("tienda") == "newegg" and conf.get("plantilla_newegg") and "newegg.com" in url:
+        return conf["plantilla_newegg"].replace("{url}", urllib.parse.quote(url, safe="")), True
+    return url, False
+
+
+def nombre_limpio(titulo: str) -> str:
+    """Quita del título el precio y lo que viene después ('$59.97 (Reg. $160) + Free Shipping')."""
+    return re.sub(r"\s+", " ", re.sub(r"\$[\d,.]+.*$", "", titulo)).strip(" -–|:") or titulo
+
+
+def cabecera(o: dict, ev: dict) -> str:
+    tienda = o["tienda"].capitalize()
+    if o.get("error"):
+        return f"🚨 POSIBLE ERROR DE PRECIO en {tienda}"
+    if ev["veredicto"] == "APUESTA":
+        return f"🎲 {tienda}: ficha dudosa, ojo"
+    return f"🔥 OFERTA en {tienda}" + (f" · -{o['pct']:.0f}%" if o.get("pct") else "")
 
 
 def redactar(o: dict, ev: dict, cx: dict) -> str:
-    tienda = o["tienda"].capitalize()
-    if o.get("error"):
-        cabeza = f"🚨 POSIBLE ERROR DE PRECIO en {tienda}"
-    elif ev["veredicto"] == "VALE LA PENA":
-        cabeza = f"🔥 OFERTA en {tienda}" + (f" · -{o['pct']:.0f}%" if o.get("pct") else "")
-    else:
-        cabeza = f"🎲 {tienda}: ficha dudosa, ojo"
-    nombre = re.sub(r"\s+", " ", re.sub(r"\$[\d,.]+.*$", "", o["titulo"])).strip(" -–|:") or o["titulo"]
-    lineas = [cabeza, "", nombre[:110]]
+    """Texto para X. Modos de cx['enlace']: 'producto' (enlace a la oferta, de afiliado si hay tag) o 'telegram'
+    (sin enlace: invita a unirse al canal de Telegram, que sale más barato en X)."""
+    nombre = nombre_limpio(o["titulo"])
+    lineas = [cabecera(o, ev), "", nombre[:110]]
     if o.get("actual"):
         lineas.append(f"💲 ${o['actual']:,.2f}" + (f" (antes ${o['anterior']:,.2f})" if o.get("anterior") and not ev.get("error_cantidad") else ""))
     if ev.get("error_cantidad"):
         lineas.append("⚠️ La ficha promete varias unidades; lo normal es que llegue 1")
-    if cx.get("mostrar_costo_panama") and ev.get("costo_panama") and ev.get("peso_lb"):
-        lineas.append(f"🇵🇦 Puesto en Panamá ~${ev['costo_panama']:,.0f} ({ev['peso_lb']:.1f} lb por casillero)")
-    enlace = enlace_para_x(o, cx)
+    enlace, afiliado = enlace_publico(o, cx) if cx.get("enlace", "producto") == "producto" else (None, False)
     if enlace:
         lineas += ["", enlace]
-    elif cx.get("texto_sin_enlace"):
-        lineas += ["", cx["texto_sin_enlace"]]
-    hashtags = " ".join(cx.get("hashtags", []))
-    texto = "\n".join(lineas) + (f"\n{hashtags}" if hashtags else "")
-    if cx.get("etiqueta_publicidad") and enlace and cx.get("enlace") == "afiliado":
-        texto += f" {cx['etiqueta_publicidad']}"
+        if cx.get("texto_extra"):
+            lineas.append(cx["texto_extra"])
+    elif cx.get("texto_telegram"):
+        lineas += ["", cx["texto_telegram"]]
+    etiquetas = list(cx.get("hashtags", [])) + ([f"#{o['tienda'].capitalize()}"] if cx.get("hashtag_tienda", True) else [])
+    if afiliado and cx.get("etiqueta_publicidad"):
+        etiquetas.append(cx["etiqueta_publicidad"])
+    texto = "\n".join(lineas) + ("\n" + " ".join(etiquetas) if etiquetas else "")
     while _largo_x(texto) > 280 and len(nombre) > 30:  # recortar el nombre hasta que quepa
+        anterior = lineas[2]
         nombre = nombre[: len(nombre) - 10]
-        texto = texto.replace(lineas[2], nombre + "…", 1)
         lineas[2] = nombre + "…"
+        texto = texto.replace(anterior, lineas[2], 1)
     return texto

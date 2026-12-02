@@ -3,3 +3,4 @@ estado.json
 __pycache__/
 publicaciones_x.log
 registro_alertas.csv
+publicaciones_telegram.log

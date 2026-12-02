@@ -33,6 +33,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 import evaluador
+import publicar_telegram
 import publicar_x
 
 RAIZ = Path(__file__).resolve().parent
@@ -265,56 +266,40 @@ def avisar(cfg: dict, estado: dict, o: dict, motivo: str) -> bool:
     notificar(cfg, titulo, "\n".join(lineas), producto, prioridad, tags, comprar)
     anotar_registro(o, motivo, ev)
     log(f"AVISO {titulo} | {o['titulo'][:80]} | {origen}")
-    publicar_en_x(cfg, estado, o, ev, intereses)
+    publicar_en_redes(cfg, estado, o, ev, intereses)
     return True
 
 
-def publicar_en_x(cfg: dict, estado: dict, o: dict, ev: dict, intereses: list) -> None:
-    cx = cfg.get("x", {})
-    if not cx.get("activo"):
-        return
-    if ev["veredicto"] not in cx.get("veredictos", []):
-        return
-    if cx.get("solo_intereses") and not intereses:
-        return
-    if o.get("edad") is not None and o["edad"] > cx.get("edad_maxima_minutos", 60) * 60:
-        return  # no publicar ofertas viejas: daña la reputación de la cuenta
+def _toca_publicar(conf: dict, estado: dict, clave: str, o: dict, ev: dict, intereses: list) -> bool:
+    """Reglas comunes para publicar: activo, veredicto aceptado, oferta reciente y límite diario."""
+    if not conf.get("activo") or ev["veredicto"] not in conf.get("veredictos", []):
+        return False
+    if conf.get("solo_intereses") and not intereses:
+        return False
+    if o.get("edad") is not None and o["edad"] > conf.get("edad_maxima_minutos", 60) * 60:
+        return False  # no publicar ofertas viejas: daña la reputación del canal
     hoy = datetime.now().strftime("%Y-%m-%d")
     with BLOQUEO:
-        cuenta = estado.setdefault("x_publicadas", {})
-        if cuenta.get(hoy, 0) >= cx.get("max_por_dia", 10):
-            log("X: límite diario de publicaciones alcanzado")
-            return
-        cuenta[hoy] = cuenta.get(hoy, 0) + 1
+        cuenta = estado.setdefault(clave, {})
         for d in [d for d in cuenta if d != hoy]:
             cuenta.pop(d)
-    ok, res = publicar_x.publicar(publicar_x.redactar(o, ev, cx))
-    log(f"X: {'publicado ' + res if ok else 'falló: ' + res}")
+        if cuenta.get(hoy, 0) >= conf.get("max_por_dia", 10):
+            log(f"{clave}: límite diario alcanzado")
+            return False
+        cuenta[hoy] = cuenta.get(hoy, 0) + 1
+    return True
 
 
-def motivo_de(cfg: dict, o: dict) -> str | None:
-    """Devuelve por qué avisar ('error', 'busqueda', 'descuento') o None."""
-    if o["tienda"] not in cfg["tiendas"]:
-        return None
-    if o.get("edad") is not None and o["edad"] > cfg.get("edad_maxima_horas", 6) * 3600:
-        return None  # publicación vieja (las búsquedas de Slickdeals traen ofertas de hace semanas)
-    t = o["titulo"].lower()
-    if any(p.lower() in t for p in cfg.get("excluir", [])):
-        return None
-    if cfg.get("solo_intereses") and not evaluador.intereses_de(o, cfg):
-        return None
-    if o.get("error"):
-        return "error"
-    for b in cfg.get("buscar", []):
-        palabras = [p.lower() for p in b["texto"].split()]
-        if all(p in t for p in palabras):
-            if b.get("precio_max") is None or (o.get("actual") and o["actual"] <= b["precio_max"]):
-                o["busqueda"] = b["texto"]
-                return "busqueda"
-    if (o.get("pct") or 0) >= cfg["descuento_minimo"] and (o.get("actual") or 0) >= cfg.get("precio_minimo", 0):
-        if not cfg.get("solo_busquedas"):
-            return "descuento"
-    return None
+def publicar_en_redes(cfg: dict, estado: dict, o: dict, ev: dict, intereses: list) -> None:
+    # Primero Telegram (ahí está el enlace), después X (que puede mandar a la gente al canal)
+    ct = cfg.get("telegram_canal", {})
+    if _toca_publicar(ct, estado, "telegram_publicadas", o, ev, intereses):
+        ok, res = publicar_telegram.publicar(*publicar_telegram.redactar(o, ev, ct))
+        log(f"Telegram: {'publicado ' + res if ok else 'falló: ' + res}")
+    cx = cfg.get("x", {})
+    if _toca_publicar(cx, estado, "x_publicadas", o, ev, intereses):
+        ok, res = publicar_x.publicar(publicar_x.redactar(o, ev, cx))
+        log(f"X: {'publicado ' + res if ok else 'falló: ' + res}")
 
 
 # ------------------------------------------------------------------ fuentes

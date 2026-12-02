@@ -2,12 +2,17 @@ import json
 import unittest
 from pathlib import Path
 
+import publicar_telegram
 import publicar_x
 
-CX = json.loads((Path(__file__).parent / "config.ejemplo.json").read_text())["x"]
+CFG = json.loads((Path(__file__).parent / "config.ejemplo.json").read_text())
+CX, CT = CFG["x"], CFG["telegram_canal"]
+NIKE = {"tienda": "amazon", "titulo": "Nike Men's Air Max 270 Sneakers $59.97 (Reg. $160) + Free Shipping", "actual": 59.97, "anterior": 160.0,
+        "pct": 62.5, "url": "https://slickdeals.net/f/123", "url_producto": "https://www.amazon.com/dp/B0TESTNIKE"}
+EV = {"veredicto": "VALE LA PENA", "costo_panama": 68.22, "peso_lb": 3.0, "error_cantidad": False}
 
 
-class PruebasX(unittest.TestCase):
+class PruebasPublicacion(unittest.TestCase):
     def test_firma_vector_oficial_de_twitter(self):
         """Ejemplo de la documentación de Twitter 'Creating a signature' (OAuth 1.0a)."""
         params = {
@@ -20,24 +25,35 @@ class PruebasX(unittest.TestCase):
                                         "kAcSOqF21Fu85e7zjz7ZN2U4ZRhfV3WpwPAoE3Z7kBw", "LswwdoUaIvS8ltyTt5jkRh4J50vUPVVHtR2YPi5kE")
         self.assertEqual(firma, "hCtSmYh+iHYCEqBWrE7C7hYmtUk=")
 
-    def test_redaccion_sin_enlace_cabe_en_280(self):
-        o = {"tienda": "amazon", "titulo": "Nike Air Jordan 1 Mid Men's Sneakers, White/Black/Gym Red, Size 10 $60 + Free Shipping",
-             "actual": 60.0, "anterior": 135.0, "pct": 56, "url": "https://www.amazon.com/dp/B0TEST1234"}
-        ev = {"veredicto": "VALE LA PENA", "costo_panama": 68.25, "peso_lb": 3.0, "error_cantidad": False}
-        t = publicar_x.redactar(o, ev, {**CX, "enlace": "ninguno"})
+    def test_x_con_enlace_del_producto_y_sin_panama(self):
+        t = publicar_x.redactar(NIKE, EV, CX)
+        self.assertIn("https://www.amazon.com/dp/B0TESTNIKE", t)
+        self.assertNotIn("Panam", t)
+        self.assertNotIn("#ad", t)  # sin tag de afiliado no es publicidad
         self.assertLessEqual(publicar_x._largo_x(t), 280)
-        self.assertNotIn("http", t)
-        print("\n" + t)
+        print("\n--- X (modo producto) ---\n" + t)
 
-    def test_redaccion_con_afiliado(self):
-        o = {"tienda": "amazon", "titulo": "MSI MAG X870E Tomahawk MAX WiFi Motherboard (10 Pack)", "actual": 327.0, "pct": 89, "error": True,
-             "url": "https://slickdeals.net/f/1", "url_producto": "https://www.amazon.com/dp/B0FK8VWJ5Q"}
-        ev = {"veredicto": "APUESTA", "costo_panama": 340.75, "peso_lb": 4.9, "error_cantidad": True}
-        t = publicar_x.redactar(o, ev, {**CX, "enlace": "afiliado", "tag_amazon": "miofertas-20"})
-        self.assertIn("https://www.amazon.com/dp/B0FK8VWJ5Q?tag=miofertas-20", t)
+    def test_x_modo_telegram_sin_enlace(self):
+        t = publicar_x.redactar(NIKE, EV, {**CX, "enlace": "telegram"})
+        self.assertNotIn("http", t)
+        self.assertIn("Telegram", t)
+        print("\n--- X (modo telegram) ---\n" + t)
+
+    def test_x_afiliado(self):
+        t = publicar_x.redactar(NIKE, EV, {**CX, "tag_amazon": "miofertas-20"})
+        self.assertIn("https://www.amazon.com/dp/B0TESTNIKE?tag=miofertas-20", t)
         self.assertIn("#ad", t)
         self.assertLessEqual(publicar_x._largo_x(t), 280)
-        print("\n" + t)
+
+    def test_telegram(self):
+        texto, enlace = publicar_telegram.redactar(NIKE, EV, CT)
+        self.assertEqual(enlace, "https://www.amazon.com/dp/B0TESTNIKE")
+        self.assertIn("<s>$160.00</s>", texto)
+        self.assertNotIn("Panam", texto)
+        texto_af, enlace_af = publicar_telegram.redactar(NIKE, EV, {**CT, "tag_amazon": "miofertas-20"})
+        self.assertIn("?tag=miofertas-20", enlace_af)
+        self.assertIn("comisión", texto_af)
+        print("\n--- Telegram ---\n" + texto + f"\n[botón 🛒 Ver oferta] {enlace}")
 
 
 if __name__ == "__main__":
