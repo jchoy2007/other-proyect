@@ -49,13 +49,8 @@
     ],
     "rango": 0,
     "precio_maximo": 3000,
-    "con_resenas": false,
-    "categorias": [
-      172282,
-      541966,
-      468642,
-      2335752
-    ]
+    "categorias": [],
+    "con_resenas": false
   },
   "pausa_entre_productos": 3,
   "productos": [
@@ -70,17 +65,71 @@
       "caida_pct": 10
     }
   ],
-  "solo_tecnologia": true,
   "reventa": {
-    "precio_reventa_pct": 90,
-    "comision_reventa_pct": 13.6,
-    "envio_reventa_por_unidad": 15,
-    "impuesto_pct": 0,
-    "envio_compra": 0,
-    "ganancia_minima": 40,
+    "precio_reventa_pct": 100,
+    "comision_reventa_pct": 0,
+    "envio_reventa_por_unidad": 0,
+    "ganancia_minima": 30,
     "roi_minimo": 15,
     "perdida_tolerable": 25,
     "contar_devolucion": true,
     "avisar_no_vale": false
+  },
+  "solo_intereses": false,
+  "intereses": [
+    {
+      "nombre": "tecnología",
+      "emoji": "💻",
+      "categorias_amazon": [
+        "tecnologia"
+      ],
+      "palabras": "\\b(rtx|radeon|gpu|ryzen|intel core|motherboard|ssd|nvme|monitor|laptop|macbook|ipad|iphone|airpods|ps5|playstation|xbox|nintendo|switch 2|steam deck|router|headphones|camera|drone|smartwatch|tablet)\\b"
+    },
+    {
+      "nombre": "zapatillas",
+      "emoji": "👟",
+      "categorias_amazon": [],
+      "palabras": "\\b(sneakers?|jordan|air max|air force|dunk|yeezy|new balance|asics|adidas|nike|puma|reebok|vans|converse|on cloud|hoka|salomon|running shoes?)\\b"
+    },
+    {
+      "nombre": "ropa",
+      "emoji": "👕",
+      "categorias_amazon": [
+        "moda"
+      ],
+      "palabras": "\\b(jacket|hoodie|sweatshirt|jeans|t-?shirt|polo|shorts|leggings|levi'?s|carhartt|north face|patagonia|columbia|under armour|lululemon|ralph lauren|tommy hilfiger|calvin klein)\\b"
+    }
+  ],
+  "panama": {
+    "tarifa_libra": 2.75,
+    "minimo_libras": 1,
+    "cargo_fijo_casillero": 0,
+    "cobra_volumetrico": false,
+    "divisor_volumetrico": 166,
+    "impuesto_ventas_eeuu_pct": 0,
+    "minimo_impuestos": 100,
+    "arancel_pct": 0,
+    "itbms_pct": 0
+  },
+  "edad_maxima_horas": 6,
+  "x": {
+    "activo": false,
+    "veredictos": [
+      "VALE LA PENA",
+      "APUESTA"
+    ],
+    "solo_intereses": false,
+    "max_por_dia": 10,
+    "edad_maxima_minutos": 60,
+    "enlace": "ninguno",
+    "tag_amazon": "",
+    "plantilla_newegg": "",
+    "texto_sin_enlace": "Búscalo en la tienda por el nombre 👆",
+    "mostrar_costo_panama": true,
+    "hashtags": [
+      "#Ofertas",
+      "#Panamá"
+    ],
+    "etiqueta_publicidad": "#ad"
   }
 }

@@ -1,3 +1,5 @@
 config.json
 estado.json
 __pycache__/
+publicaciones_x.log
+registro_alertas.csv

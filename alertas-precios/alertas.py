@@ -33,13 +33,15 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 import evaluador
+import publicar_x
 
 RAIZ = Path(__file__).resolve().parent
 CONFIG = RAIZ / "config.json"
 ESTADO = RAIZ / "estado.json"
 REGISTRO = RAIZ / "registro_alertas.csv"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
-PALABRAS_ERROR = re.compile(r"price\s*error|pricing\s*error|price\s*mistake|glitch|error\s*de\s*precio|\bPE\b|\bmispriced\b", re.I)
+# Solo frases que de verdad indican error de precio ("glitch" solo no: hay productos llamados "Glitch Berry", "Glitch Ditch"…)
+PALABRAS_ERROR = re.compile(r"\b(price|pricing)\s*(error|glitch|mistake)|error\s*de\s*precio|\bmispric|\blikely\s+typo\b|\blisting\s+error\b", re.I)
 TIENDAS = {"amazon": re.compile(r"amazon\.com\b|\bamazon\b|\bamzn\b", re.I), "newegg": re.compile(r"newegg\.com\b|\bnewegg\b", re.I)}
 BLOQUEO = threading.Lock()
 
@@ -223,15 +225,20 @@ def avisar(cfg: dict, estado: dict, o: dict, motivo: str) -> bool:
         resolver_producto(o)
     except Exception:
         pass
-    # Evaluación de reventa con la ficha de Keepa (3 fichas) si hay clave y es de Amazon
+    # Ficha del producto: Keepa para Amazon (3 fichas), Newegg directo (desde tu PC). Trae peso, valor normal, demanda…
     k = None
     asin = o.get("asin") or asin_de(o.get("url_producto") or o["url"])
     if o["tienda"] == "amazon" and asin and os.environ.get("KEEPA_KEY"):
         k = evaluador.datos_keepa(asin, os.environ["KEEPA_KEY"])
-        if k and cfg.get("solo_tecnologia") and k.get("rootCat") and k["rootCat"] not in evaluador.RAICES_TECNOLOGIA \
-                and not evaluador.es_tecnologia(o):
-            log(f"Descartada (no es tecnología): {o['titulo'][:70]}")
-            return False
+        if k and k.get("rootCat"):
+            o["rootCat"] = k["rootCat"]
+    elif o["tienda"] == "newegg":
+        item = item_newegg(o.get("url_producto") or o["url"])
+        k = evaluador.datos_newegg(item) if item else None
+    intereses = evaluador.intereses_de(o, cfg)
+    if cfg.get("solo_intereses") and not intereses:
+        log(f"Descartada (fuera de tus intereses): {o['titulo'][:70]}")
+        return False
     ev = evaluador.evaluar(o, cfg, k)
     pct = o.get("pct") or 0
     importante = o.get("error") or motivo == "busqueda" or pct >= 70
@@ -242,9 +249,11 @@ def avisar(cfg: dict, estado: dict, o: dict, motivo: str) -> bool:
         log(f"Descartada ({ev['veredicto']}): {o['titulo'][:70]}")
         return False
     tienda = o["tienda"].capitalize()
-    prioridad = 5 if (ev["veredicto"] in ("VALE LA PENA", "APUESTA") or importante) else 4
+    de_interes = bool(intereses)
+    prioridad = 5 if (importante or (de_interes and ev["veredicto"] in ("VALE LA PENA", "APUESTA"))) else 4 if ev["veredicto"] in ("VALE LA PENA", "APUESTA") else 3
+    emojis = "".join(i.get("emoji", "") for i in cfg.get("intereses", []) if i["nombre"] in intereses)
     etiqueta = "🚨 POSIBLE ERROR · " if o.get("error") else f"🎯 {o.get('busqueda')} · " if motivo == "busqueda" else (f"-{pct:.0f}% · " if pct else "")
-    titulo = f"{ev['emoji']} {ev['veredicto']} · {etiqueta}{tienda}"
+    titulo = f"{ev['emoji']} {ev['veredicto']} · {emojis + ' ' if emojis else ''}{etiqueta}{tienda}"
     tags = {"VALE LA PENA": "white_check_mark", "APUESTA": "game_die", "REVISAR": "mag"}.get(ev["veredicto"], "chart_with_downwards_trend")
     lineas = [o["titulo"][:160]] + ev["lineas"]
     origen = f"{o['fuente']}"
@@ -256,17 +265,43 @@ def avisar(cfg: dict, estado: dict, o: dict, motivo: str) -> bool:
     notificar(cfg, titulo, "\n".join(lineas), producto, prioridad, tags, comprar)
     anotar_registro(o, motivo, ev)
     log(f"AVISO {titulo} | {o['titulo'][:80]} | {origen}")
+    publicar_en_x(cfg, estado, o, ev, intereses)
     return True
+
+
+def publicar_en_x(cfg: dict, estado: dict, o: dict, ev: dict, intereses: list) -> None:
+    cx = cfg.get("x", {})
+    if not cx.get("activo"):
+        return
+    if ev["veredicto"] not in cx.get("veredictos", []):
+        return
+    if cx.get("solo_intereses") and not intereses:
+        return
+    if o.get("edad") is not None and o["edad"] > cx.get("edad_maxima_minutos", 60) * 60:
+        return  # no publicar ofertas viejas: daña la reputación de la cuenta
+    hoy = datetime.now().strftime("%Y-%m-%d")
+    with BLOQUEO:
+        cuenta = estado.setdefault("x_publicadas", {})
+        if cuenta.get(hoy, 0) >= cx.get("max_por_dia", 10):
+            log("X: límite diario de publicaciones alcanzado")
+            return
+        cuenta[hoy] = cuenta.get(hoy, 0) + 1
+        for d in [d for d in cuenta if d != hoy]:
+            cuenta.pop(d)
+    ok, res = publicar_x.publicar(publicar_x.redactar(o, ev, cx))
+    log(f"X: {'publicado ' + res if ok else 'falló: ' + res}")
 
 
 def motivo_de(cfg: dict, o: dict) -> str | None:
     """Devuelve por qué avisar ('error', 'busqueda', 'descuento') o None."""
     if o["tienda"] not in cfg["tiendas"]:
         return None
+    if o.get("edad") is not None and o["edad"] > cfg.get("edad_maxima_horas", 6) * 3600:
+        return None  # publicación vieja (las búsquedas de Slickdeals traen ofertas de hace semanas)
     t = o["titulo"].lower()
     if any(p.lower() in t for p in cfg.get("excluir", [])):
         return None
-    if cfg.get("solo_tecnologia") and not evaluador.es_tecnologia(o):
+    if cfg.get("solo_intereses") and not evaluador.intereses_de(o, cfg):
         return None
     if o.get("error"):
         return "error"
