@@ -1,19 +1,40 @@
 {
   "ntfy_topic": "",
   "ntfy_servidor": "https://ntfy.sh",
-  "tiendas": ["amazon", "newegg"],
-  "descuento_minimo": 50,
+  "tiendas": [
+    "amazon",
+    "newegg"
+  ],
+  "descuento_minimo": 40,
   "pct_error": 80,
   "precio_minimo": 15,
   "solo_busquedas": false,
   "boton_comprar": true,
   "buscar": [
-    {"texto": "rtx 5070", "precio_max": 450},
-    {"texto": "ps5", "precio_max": 350},
-    {"texto": "ssd 4tb", "precio_max": 180}
+    {
+      "texto": "rtx 5070",
+      "precio_max": 450
+    },
+    {
+      "texto": "ps5",
+      "precio_max": 350
+    },
+    {
+      "texto": "ssd 4tb",
+      "precio_max": 180
+    }
   ],
-  "excluir": ["kindle edition", "ebook", "audiobook", "subscription", "gift card"],
-  "subreddits": ["buildapcsales", "deals"],
+  "excluir": [
+    "kindle edition",
+    "ebook",
+    "audiobook",
+    "subscription",
+    "gift card"
+  ],
+  "subreddits": [
+    "buildapcsales",
+    "deals"
+  ],
   "intervalos": {
     "keepa": 60,
     "slickdeals_rapido": 20,
@@ -22,15 +43,44 @@
     "productos": 60
   },
   "keepa": {
-    "tipos_precio": [0, 1],
+    "tipos_precio": [
+      0,
+      1
+    ],
     "rango": 0,
     "precio_maximo": 3000,
     "con_resenas": false,
-    "categorias": []
+    "categorias": [
+      172282,
+      541966,
+      468642,
+      2335752
+    ]
   },
   "pausa_entre_productos": 3,
   "productos": [
-    {"url": "https://www.amazon.com/dp/B0CL5KNB9M", "precio_objetivo": 380, "caida_pct": 10},
-    {"url": "https://www.newegg.com/p/N82E16814137790", "precio_objetivo": 500, "caida_pct": 10}
-  ]
+    {
+      "url": "https://www.amazon.com/dp/B0CL5KNB9M",
+      "precio_objetivo": 380,
+      "caida_pct": 10
+    },
+    {
+      "url": "https://www.newegg.com/p/N82E16814137790",
+      "precio_objetivo": 500,
+      "caida_pct": 10
+    }
+  ],
+  "solo_tecnologia": true,
+  "reventa": {
+    "precio_reventa_pct": 90,
+    "comision_reventa_pct": 13.6,
+    "envio_reventa_por_unidad": 15,
+    "impuesto_pct": 0,
+    "envio_compra": 0,
+    "ganancia_minima": 40,
+    "roi_minimo": 15,
+    "perdida_tolerable": 25,
+    "contar_devolucion": true,
+    "avisar_no_vale": false
+  }
 }

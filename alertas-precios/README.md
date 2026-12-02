@@ -24,6 +24,39 @@ Para llegar primero:
 
 El radar **no compra solo**. Los bots de compra automática violan los términos de Amazon y Newegg y pueden hacer que te cierren la cuenta. Además, las tiendas suelen cancelar los pedidos hechos con errores de precio.
 
+## Evaluación de reventa (tecnología)
+
+Con `"solo_tecnologia": true` el radar ignora todo lo que no sea tecnología: computadoras, componentes, consolas, celulares, monitores, audio, etc. Cada oferta candidata se evalúa antes de avisarte, con la ficha completa de Keepa (3 fichas por producto, solo para las candidatas):
+
+- **Error de cantidad:** detecta fichas como "10 Pack" en productos que se venden de a uno, o fichas que se contradicen ("10 unidades" pero "paquetes: 1"). En esos casos lo normal es que llegue **1** unidad, así que calcula los dos escenarios.
+- **Valor normal:** el precio promedio de 90 días en Keepa, o el "antes" que diga la oferta.
+- **Ganancia al revender:** precio de reventa (90% del normal), menos comisión de eBay/Facebook (13,6%), menos envío (15 USD), menos lo que pagaste más impuesto.
+- **Demanda:** ventas por mes y ranking de Amazon.
+- **Vendedor:** si vende y envía Amazon (devolución fácil) o un tercero (más riesgo).
+
+| Veredicto | Significa | ¿Te avisa? |
+|---|---|---|
+| ✅ VALE LA PENA | Ganas al menos 40 USD y 15% aunque llegue lo mínimo | Sí, prioridad máxima |
+| 🎲 APUESTA | Solo ganas si llega lo que promete la ficha; si no, pierdes poco o lo devuelves | Sí, prioridad máxima |
+| 🔎 REVISAR | No hay precio de referencia (sin Keepa); avisa solo si es error de precio, tu búsqueda o −70% | A veces |
+| 🤏 MARGEN BAJO / ❌ NO VALE | No deja ganancia suficiente | No (queda en el registro) |
+
+Ajusta los números en `config.json` → `reventa`: `precio_reventa_pct`, `comision_reventa_pct`, `envio_reventa_por_unidad`, `impuesto_pct` (impuesto de tu estado), `envio_compra` (por ejemplo, un servicio de reenvío a México), `ganancia_minima`, `roi_minimo`, `perdida_tolerable`.
+
+Ejemplo real (la publicación de @glitchaddicts del "pack de 10" placas MSI a 327 USD):
+
+```
+🎲 APUESTA · 🚨 POSIBLE ERROR · Amazon
+Pagas $327.00 · valor normal ~$330.00 por unidad
+Peor caso (llega 1): −$85 · o lo devuelves gratis a Amazon
+Mejor caso (llegan 10): +$2,089
+Demanda alta (~400 ventas/mes · ranking #76)
+⚠️ La ficha promete 10 unidades, pero el producto normalmente se vende de a uno
+   y la propia ficha dice 'paquetes: 1'. Lo más probable es que llegue 1.
+```
+
+El radar **nunca compra**: tú decides con esa información.
+
 ## Instalar (5 minutos)
 
 1. Instala **Python 3** (python.org; en Windows marca "Add to PATH").
@@ -46,10 +79,12 @@ La PC tiene que estar encendida y con internet. Si quieres que corra aunque apag
 | `precio_minimo` | ignora productos de menos de X USD (15) |
 | `buscar` | lista de `{"texto": "rtx 5070", "precio_max": 450}`: avisa cuando aparezca, con prioridad máxima |
 | `solo_busquedas` | `true` = solo avisa de tus búsquedas y de errores de precio (menos ruido) |
+| `solo_tecnologia` | `true` = ignora todo lo que no sea tecnología |
+| `reventa` | supuestos de la evaluación de reventa (ver arriba) |
 | `productos` | tu lista: `url`, `precio_objetivo`, `caida_pct` |
 | `intervalos` | segundos entre revisiones de cada fuente |
 | `keepa.tipos_precio` | 0 = vendido por Amazon, 1 = nuevo de terceros, 9 = Warehouse |
-| `keepa.categorias` | IDs de categorías de Amazon, para limitarlo (vacío = todas) |
+| `keepa.categorias` | categorías raíz de Amazon: por defecto Electrónica, Computadoras, Videojuegos y Celulares (vacío = todas) |
 
 ## Qué recibes
 

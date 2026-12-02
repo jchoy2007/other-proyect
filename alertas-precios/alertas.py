@@ -32,6 +32,8 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
+import evaluador
+
 RAIZ = Path(__file__).resolve().parent
 CONFIG = RAIZ / "config.json"
 ESTADO = RAIZ / "estado.json"
@@ -189,14 +191,17 @@ def notificar(cfg: dict, titulo: str, mensaje: str, url: str = "", prioridad: in
             log(f"Telegram falló: {e}")
 
 
-def anotar_registro(o: dict, motivo: str) -> None:
+def anotar_registro(o: dict, motivo: str, ev: dict | None = None) -> None:
     nuevo = not REGISTRO.exists()
+    ev = ev or {}
     with BLOQUEO, REGISTRO.open("a", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         if nuevo:
-            w.writerow(["detectado_utc", "fuente", "tienda", "motivo", "pct", "precio", "antiguedad_en_fuente", "titulo", "url"])
-        w.writerow([datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"), o["fuente"], o["tienda"], motivo, o.get("pct") or "",
-                    o.get("actual") or "", hace(o.get("edad")), o["titulo"][:150], o.get("url_producto") or o["url"]])
+            w.writerow(["detectado_utc", "fuente", "tienda", "motivo", "veredicto", "ganancia_peor", "ganancia_mejor", "pct", "precio",
+                        "antiguedad_en_fuente", "titulo", "url"])
+        w.writerow([datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"), o["fuente"], o["tienda"], motivo, ev.get("veredicto", ""),
+                    ev.get("ganancia_peor", ""), ev.get("ganancia_mejor", ""), o.get("pct") or "", o.get("actual") or "",
+                    hace(o.get("edad")), o["titulo"][:150], o.get("url_producto") or o["url"]])
 
 
 def resolver_producto(o: dict) -> None:
@@ -218,19 +223,30 @@ def avisar(cfg: dict, estado: dict, o: dict, motivo: str) -> bool:
         resolver_producto(o)
     except Exception:
         pass
-    tienda = o["tienda"].capitalize()
+    # Evaluación de reventa con la ficha de Keepa (3 fichas) si hay clave y es de Amazon
+    k = None
+    asin = o.get("asin") or asin_de(o.get("url_producto") or o["url"])
+    if o["tienda"] == "amazon" and asin and os.environ.get("KEEPA_KEY"):
+        k = evaluador.datos_keepa(asin, os.environ["KEEPA_KEY"])
+        if k and cfg.get("solo_tecnologia") and k.get("rootCat") and k["rootCat"] not in evaluador.RAICES_TECNOLOGIA \
+                and not evaluador.es_tecnologia(o):
+            log(f"Descartada (no es tecnología): {o['titulo'][:70]}")
+            return False
+    ev = evaluador.evaluar(o, cfg, k)
     pct = o.get("pct") or 0
-    if o.get("error"):
-        titulo, prioridad, tags = f"🚨 POSIBLE ERROR DE PRECIO · {tienda}", 5, "rotating_light"
-    elif motivo == "busqueda":
-        titulo, prioridad, tags = f"🎯 {o.get('busqueda', 'Tu búsqueda')} · {tienda}", 5, "dart"
-    elif pct >= 70:
-        titulo, prioridad, tags = f"🔥 -{pct:.0f}% · {tienda}", 5, "fire"
-    else:
-        titulo, prioridad, tags = f"📉 -{pct:.0f}% · {tienda}", 4, "chart_with_downwards_trend"
-    lineas = [o["titulo"][:180]]
-    if o.get("actual"):
-        lineas.append(f"Ahora ${o['actual']:,.2f}" + (f" · antes ${o['anterior']:,.2f}" if o.get("anterior") else ""))
+    importante = o.get("error") or motivo == "busqueda" or pct >= 70
+    descartar = (ev["veredicto"] in ("NO VALE", "MARGEN BAJO") and not cfg["reventa"].get("avisar_no_vale") and motivo != "busqueda") or \
+                (ev["veredicto"] == "REVISAR" and not importante)
+    if descartar:
+        anotar_registro(o, f"{motivo} · descartada: {ev['veredicto']}", ev)
+        log(f"Descartada ({ev['veredicto']}): {o['titulo'][:70]}")
+        return False
+    tienda = o["tienda"].capitalize()
+    prioridad = 5 if (ev["veredicto"] in ("VALE LA PENA", "APUESTA") or importante) else 4
+    etiqueta = "🚨 POSIBLE ERROR · " if o.get("error") else f"🎯 {o.get('busqueda')} · " if motivo == "busqueda" else (f"-{pct:.0f}% · " if pct else "")
+    titulo = f"{ev['emoji']} {ev['veredicto']} · {etiqueta}{tienda}"
+    tags = {"VALE LA PENA": "white_check_mark", "APUESTA": "game_die", "REVISAR": "mag"}.get(ev["veredicto"], "chart_with_downwards_trend")
+    lineas = [o["titulo"][:160]] + ev["lineas"]
     origen = f"{o['fuente']}"
     if o.get("edad") is not None:
         origen += f" · el cambio/publicación fue hace {hace(o['edad'])}"
@@ -238,7 +254,7 @@ def avisar(cfg: dict, estado: dict, o: dict, motivo: str) -> bool:
     producto = o.get("url_producto") or o["url"]
     comprar = enlace_compra(o["tienda"], producto) if cfg.get("boton_comprar", True) else None
     notificar(cfg, titulo, "\n".join(lineas), producto, prioridad, tags, comprar)
-    anotar_registro(o, motivo)
+    anotar_registro(o, motivo, ev)
     log(f"AVISO {titulo} | {o['titulo'][:80]} | {origen}")
     return True
 
@@ -249,6 +265,8 @@ def motivo_de(cfg: dict, o: dict) -> str | None:
         return None
     t = o["titulo"].lower()
     if any(p.lower() in t for p in cfg.get("excluir", [])):
+        return None
+    if cfg.get("solo_tecnologia") and not evaluador.es_tecnologia(o):
         return None
     if o.get("error"):
         return "error"
@@ -371,6 +389,7 @@ def fuente_keepa(cfg: dict) -> list[dict]:
             pct_final = max(abs(pct or 0), pct90 or 0)
             edad = ahora - (d["creationDate"] + KEEPA_EPOCA_MIN) * 60 if d.get("creationDate", -1) > 0 else None
             ofertas.append({"id": f"kp:{d['asin']}:{tipo}:{cur}", "fuente": f"Keepa · {NOMBRE_TIPO.get(tipo, tipo)}", "tienda": "amazon",
+                            "asin": d["asin"], "rootCat": d.get("rootCat"),
                             "titulo": html.unescape(d.get("title") or d["asin"]), "url": f"https://www.amazon.com/dp/{d['asin']}",
                             "actual": actual, "anterior": anterior, "pct": pct_final, "error": pct_final >= cfg.get("pct_error", 80), "edad": edad})
     return ofertas
@@ -446,11 +465,11 @@ def revisar_producto(cfg: dict, estado: dict, p: dict) -> bool:
         motivo = "precio más bajo registrado"
     if not motivo:
         return False
-    o = {"id": f"pr:{url}:{precio}", "fuente": "Tu lista", "tienda": tienda, "titulo": f"{nombre[:150]} — {motivo}", "url": url,
+    o = {"id": f"pr:{url}:{precio}", "fuente": "Tu lista", "tienda": tienda, "titulo": f"{nombre[:150]} — {motivo}", "url": url, "asin": asin_de(url),
          "actual": precio, "anterior": ultimo, "pct": caida, "error": caida >= cfg.get("pct_error", 80), "edad": None}
     with BLOQUEO:
         estado["vistos"].pop(o["id"], None)
-    return avisar(cfg, estado, o, "lista")
+    return avisar(cfg, estado, o, "busqueda")  # tu lista siempre avisa, con la evaluación incluida
 
 
 # ------------------------------------------------------------------ ejecución
